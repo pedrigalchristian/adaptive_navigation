@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
+#
+# Menu to stop and disable one or more services in services/.
 
 
 # Function to run service
+# Disable and stop unit $1.
 systemd_stop(){
 
     sudo systemctl disable $1

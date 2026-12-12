@@ -1,3 +1,12 @@
+"""Compute RSSI statistics from a recorded CSV (from ``live_read_to_csv``).
+
+Prints the maximum, minimum, precision (smallest non-zero change), average
+time between RSSI changes, and the implied update frequency.
+
+Usage::
+
+    python3 scripts/offline_statistics.py -f tests/<run>/output.csv
+"""
 import pandas as pd
 from typing import Union, LiteralString, List, Tuple
 import numpy as np
@@ -12,6 +21,7 @@ DEBUG = True
 
 
 def parse_args():
+	"""Parse ``-f/--file``, the CSV to analyze."""
 	parser = argparse.ArgumentParser()
 
     # Add file
@@ -26,6 +36,11 @@ def parse_args():
 
 
 class PandaDataFrameExtended:
+    """A DataFrame wrapper that exposes each column as an attribute.
+
+    Args:
+        data: A DataFrame, or a path to a CSV file.
+    """
 
     def __init__(
                 self, 
@@ -43,6 +58,7 @@ class PandaDataFrameExtended:
         self.define_col_headers()    
 
     def define_col_headers(self) -> None:
+        """Add one attribute per column (spaces become underscores)."""
         
         # For each column in the data frame
         for c in self.data.columns:
@@ -59,6 +75,7 @@ class PandaDataFrameExtended:
         
     @staticmethod
     def create_panda_dataframe(data) -> pd.DataFrame:
+        """Return ``data`` as a DataFrame, reading it from CSV if it is a path."""
         
         # Get datatype
         typ = type(data)
@@ -71,6 +88,7 @@ class PandaDataFrameExtended:
             return data   
 
 class RSSIData(PandaDataFrameExtended):
+    """Statistics over the ``z`` (RSSI) and ``timestamp`` columns."""
 
     def __init__(
                 self, 
@@ -85,18 +103,22 @@ class RSSIData(PandaDataFrameExtended):
     
     @property
     def max(self):
+        """Strongest RSSI."""
         return np.max(self.z)
 
     @property
     def min(self):
+        """Weakest RSSI."""
         return np.min(self.z)
 
     @property
     def range(self):
+        """Max minus min RSSI."""
         return self.max - self.min
     
     @property
     def precision(self):
+        """Smallest non-zero change between successive RSSI samples."""
 
         min = np.inf
 
@@ -111,10 +133,16 @@ class RSSIData(PandaDataFrameExtended):
     
     @property
     def update_freq(self):
+        """Average RSSI update rate in Hz."""
         return 1/self.averarge_update_duration
 
     @property
     def averarge_update_duration(self):
+        """Average time between RSSI changes, in seconds.
+
+        Assumes the RSSI only updates when its value changes, so repeated equal
+        values make this an overestimate.
+        """
         # TODO This is not a good way; this method assumes updates happen
         #      when values are changing, which is not always the case
         
@@ -144,6 +172,7 @@ class RSSIData(PandaDataFrameExtended):
 
 
 def example():
+    """Load the CSV given on the command line and print its statistics."""
 
     # Parge arguments
     args = parse_args()  
@@ -162,6 +191,7 @@ def example():
     print(f"Update Frequency: {data.update_freq}")
 
 def main():
+    """Entry point."""
     example()
 
 if __name__ == "__main__":

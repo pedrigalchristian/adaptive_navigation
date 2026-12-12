@@ -1,3 +1,13 @@
+"""ROS 2 node that live-plots RSSI against position as a 3D scatter.
+
+Subscribes to ``$ROBOT_ID`` + ``contour`` (from ``collect_gps_rssi``) and
+every 0.5 s redraws all points received so far, colored by RSSI and viewed
+from above, so the plot reads as a signal-strength map.
+
+Run::
+
+    ROBOT_ID=/p1/ ros2 run data_insights live_contour_plotter
+"""
 import rclpy
 from rclpy.node import Node
 from adaptive_navigation_interfaces.msg import Contour
@@ -15,10 +25,18 @@ from functools import partial
 from adaptive_navigation_utilities.pubsub import PubSubManager
 
 def prepend(str1: str, str2: str):
+    """Return ``str1 + str2``; used with ``partial`` to prefix topic names."""
     return str1+str2
 
 
 class ContourPlotter(Node):
+    """Accumulate Contour messages and redraw them in a Matplotlib window.
+
+    Parameters:
+        contour_sub_topic (str): Contour topic (default ``$ROBOT_ID`` +
+            ``contour``).
+        robot_id (str): Default ``$ROBOT_ID``.
+    """
 
     CONTOUR_SUB_TOPIC: str = "contour_sub_topic"
     ROBOT_ID: str = "robot_id"
@@ -76,6 +94,7 @@ class ContourPlotter(Node):
         self.timer = self.create_timer(0.5, self.update_plot)  # Every 0.5 seconds
 
     def create_subscriptions(self) -> None:
+        """Subscribe to the robot's Contour topic."""
         self.pubsub.create_subscription(
             Contour,
             self.get(ContourPlotter.CONTOUR_SUB_TOPIC),
@@ -85,13 +104,16 @@ class ContourPlotter(Node):
 
     # Create alias function for getting logger
     def log(self):
+        """Return this node's logger."""
         return self.get_logger()
 
     # Create alias function for common ROS functions
     def get(self, param) -> Any:
+        """Return the current value of ROS parameter ``param``."""
         return self.get_parameter(param).value
 
     def listener_callback(self, msg: Contour):
+        """Store the most recent Contour sample."""
         # if len(msg.x) != len(msg.y) or len(msg.x) != len(msg.z):
         #     self.get_logger().warn("Received data with mismatched array lengths.")
         #     return
@@ -102,6 +124,7 @@ class ContourPlotter(Node):
 
   
     def update_plot(self):
+        """Timer callback: add the latest sample and redraw the scatter plot."""
         if self.latest_data is None:
             return
 
@@ -126,6 +149,7 @@ class ContourPlotter(Node):
 
 
 def main(args=None):
+    """Start ROS and the plot window, then spin until Ctrl+C."""
     rclpy.init(args=args)
     node = ContourPlotter()
 
