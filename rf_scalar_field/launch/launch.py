@@ -1,3 +1,15 @@
+"""Launch the RF source and receiver together (plus fake GPS in simulation).
+
+Arguments:
+    port1, freq1: Source XBee port and send rate (default /dev/ttyUSB2, 1 Hz).
+    port2, freq2: Receiver XBee port and rate (default /dev/ttyUSB1, 1 Hz).
+    freq3: Fake GPS rate in simulation (default 2 Hz).
+    ns: Namespace; ``/sim`` runs in simulation.
+
+Example::
+
+    ros2 launch rf_scalar_field launch.py ns:=/sim
+"""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -13,6 +25,7 @@ hns: HardwareNamespace = HardwareNamespace()
 
 
 def add_nodes_based_on_namespace(context, *args, **kwargs):
+    """Build the node list after launch arguments are resolved."""
     # Resolve all LaunchConfigurations
     port1 = LaunchConfiguration('port1').perform(context)
     freq1 = LaunchConfiguration('freq1').perform(context)
@@ -74,6 +87,7 @@ def add_nodes_based_on_namespace(context, *args, **kwargs):
 
 
 def generate_launch_description():
+    """Declare the launch arguments and defer node creation to :func:`add_nodes_based_on_namespace`."""
     # Declare arguments
     declare_launch_args = [
         DeclareLaunchArgument('port1', default_value='/dev/ttyUSB2'),

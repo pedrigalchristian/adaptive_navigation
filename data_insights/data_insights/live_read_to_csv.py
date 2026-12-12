@@ -1,3 +1,13 @@
+"""ROS 2 node that records Contour messages to a CSV file.
+
+Subscribes to ``contour`` and appends one row per message with
+``timestamp``, ``x``, ``y``, and ``z`` (RSSI). The file is set by the
+``fiename`` parameter (default ``output.csv``) and is overwritten at start.
+
+Note:
+    Columns come from a ``set``, so their order in the header can change
+    between runs.
+"""
 import rclpy
 from rclpy.node import Node
 
@@ -20,6 +30,19 @@ DEBUG: bool = False
 Numeric = Union[int, float]
 
 class CsvReader(Node):
+    """Write each received Contour message as a CSV row (despite the name).
+
+    Parameters:
+        robot_id (str): Default ``$ROBOT_ID``.
+        fiename (str): Output CSV path (default ``output.csv``). The
+            parameter name is misspelled in the code.
+        contour_sub_topic (str): Declared (default ``contour``) but the
+            subscription is still hard-coded to ``contour``.
+
+    Note:
+        A missing comma after ``(CsvReader.ROBOT_ID, robot_id)`` in
+        ``declare_parameters`` makes the node raise ``TypeError`` at start.
+    """
 
     FILE_NAME: str = 'fiename'
     CONTOUR_SUB_TOPIC: str = 'contour_sub_topic'
@@ -97,6 +120,7 @@ class CsvReader(Node):
     # TODO: Include as utility function
     @staticmethod
     def get_msg_timestamp(msg) -> float:
+        """Return the message header's stamp in seconds."""
 
         # Extract second
         sec: int = msg.header.stamp.sec    
@@ -109,6 +133,7 @@ class CsvReader(Node):
     
     # Subscribes to all topics
     def subscribe_to_topics(self) -> None:
+        """Subscribe to ``contour``."""
 
         self.subscription = self.create_subscription(
             Contour,
@@ -119,17 +144,21 @@ class CsvReader(Node):
 
     # Creates all publisher topics
     def create_publish_topics(self) -> None:
+        """No publishers (placeholder)."""
         pass
     
     # Create alias function for getting logger
     def log(self):
+        """Return this node's logger."""
         return self.get_logger()
 
     # Create alias function for common ROS functions
     def get(self, param) -> Any:
+        """Return the current value of ROS parameter ``param``."""
         return self.get_parameter(param).value
     
     def init_csv_columns(self) -> None:
+        """Set the CSV column names."""
 
         # Add fields to set of columns
         # TODO: Remove hardcoded str
@@ -137,6 +166,7 @@ class CsvReader(Node):
     
     # Subscriber callback
     def update_and_write_row(self, msg) -> None:
+        """Contour callback: store the sample and write it to the file."""
 
         self.get_logger().info(f"X:{msg.x}, Y:{msg.y}, Z:{msg.z}")
         
@@ -151,6 +181,7 @@ class CsvReader(Node):
 
 
     def write_row(self):
+        """Write the latest sample, writing the header first if needed."""
 
         # If empty
         if self.csv_writer is None:
@@ -171,6 +202,7 @@ class CsvReader(Node):
 
 
 def main(args=None):
+    """Start ROS, create the node, and spin until shutdown."""
 
     if DEBUG: print(__name__)
     

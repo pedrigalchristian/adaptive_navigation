@@ -1,3 +1,19 @@
+"""ROS 2 node that turns an XBee radio into a beacon for RSSI mapping.
+
+On a timer (``freq`` Hz, default 5) it sends a one-byte message to each
+configured XBee end device (one per Pioneer robot) and publishes the message
+and transmit power level on ROS topics. The receivers measure the signal
+strength (RSSI) of these packets to build a scalar field.
+
+In a ``/sim`` namespace no radio is opened; fake messages are published
+instead.
+
+Run::
+
+    ros2 run rf_scalar_field rf_source                      # hardware
+    ros2 run rf_scalar_field rf_source --ros-args -r __ns:=/sim
+    ros2 param set /rf_source power_level 2                 # 0 (low) to 4 (high)
+"""
 import rclpy
 from rclpy.node import Node
 from rcl_interfaces.msg import SetParametersResult
@@ -26,6 +42,17 @@ class RFSource(Node):
     method. 
 
     Implemented using in ROS2 and Digi-Xbee library.
+
+    Parameters:
+        port (str): Serial port of the local XBee (default ``/dev/ttyUSB0``).
+        baud_rate (int): Serial baud rate (default 230400).
+        freq (float): Send rate in Hz (default 5.0).
+        list_of_end_devices (list[str]): 64-bit addresses to send to; empty
+            means broadcast.
+        topicname/msg (str): Topic for the sent message (default ``message``).
+        power_level (int): XBee transmit power, 0 to 4 (default 4); can be
+            changed while running.
+        power_level_topic_name (str): Topic name for the power level.
     """
 
     PORT: str = "port"
@@ -116,6 +143,7 @@ class RFSource(Node):
     # Add callback if there is any change in ROS parameters
     # TODO: Fix hardcoding
     def parameters_callback(self, params):
+        """Apply ``power_level`` and ``port`` changes made with ``ros2 param set``."""
 
         self.info("Performing parameters callback update")
         for p in params:
@@ -133,6 +161,7 @@ class RFSource(Node):
         return SetParametersResult(successful=True)
 
     def non_simulation(func: Callable):
+        """Decorator: log an error and skip ``func`` when running in simulation."""
         @wraps(func)
         def wrapper(self, *args, **kwargs):
             if self.ns.is_simulation:
@@ -144,6 +173,7 @@ class RFSource(Node):
         return wrapper
     
     def alternate_sim_func(alt_func: Callable):
+        """Decorator factory: in simulation, call ``alt_func`` instead of the wrapped method."""
         @wraps(alt_func)
         def decorator(func: Callable):
             def wrapper(self, *args, **kwargs):
@@ -175,10 +205,12 @@ class RFSource(Node):
 
     @property
     def period(self) -> Numeric:
+        """Timer period in seconds (``1 / freq``)."""
         return 1/self.freq
     
     # Create publish topics
     def create_publish_topics(self) -> None:
+        """Create the message (String) and power-level (Int16) publishers."""
 
         # Create publish topic of message
         self.pubsub.create_publisher(
@@ -208,15 +240,18 @@ class RFSource(Node):
 
     # Create alias function for common ROS functions
     def get(self, param) -> Any:
+        """Return the current value of ROS parameter ``param``."""
         return self.get_parameter(param).value
     
     # Create alias function for getting logger
     def log(self):
+        """Return this node's logger."""
         return self.get_logger()
 
     # Create XBee device
     @non_simulation
     def xbee_init(self) -> None:
+        """Create and open the local XBee device and build the remote device list."""
         self.device: XBeeDevice = XBeeDevice(self.port, self.baud_rate)
 
         # Initialize list of remote xbee devices
@@ -233,6 +268,12 @@ class RFSource(Node):
         return self.device
     
     def create_remote_xbee_devices(self) -> None:
+        """Build ``RemoteXBeeDevice`` objects from ``list_of_end_devices``.
+
+        Note:
+            With an empty address list, the broadcast fallback is assigned to
+            ``list_of_end_devices_addr`` rather than ``list_of_end_devices``.
+        """
         
         if len(self.list_of_end_devices_addr) > 0:
 
@@ -244,6 +285,7 @@ class RFSource(Node):
                     [RemoteXBeeDevice(self.device, XBee64BitAddress.BROADCAST_ADDRESS)]
 
     def send_fake_data_broadcast(self, msg: str = 'Hello world!') -> None:
+        """Simulation stand-in for :meth:`send_data_broadcast`: only publish ``msg``."""
 
         self.info(f"Sending fake message: {msg}")
 
@@ -257,6 +299,12 @@ class RFSource(Node):
     @alternate_sim_func(send_fake_data_broadcast)
     @non_simulation
     def send_data_broadcast(self, msg: str = 'a') -> None:
+        """Send ``msg`` to every end device without ACKs or retries, then publish it.
+
+        Note:
+            The publish call passes ``date=`` instead of ``data=``, which raises
+            and is caught, so the message topic is not published on hardware.
+        """
         try:
 
             # If the device is not already open, open it
@@ -287,6 +335,7 @@ class RFSource(Node):
             return False
 
     def set_fake_power_level(self, val):
+        """Simulation stand-in for :meth:`set_power_level`: store ``val`` only."""
 
         if hasattr(self, "pl"):
             self.info(f"Current power level {self.pl}")
@@ -298,6 +347,7 @@ class RFSource(Node):
             self.pl = val
    
     def qualify_power_level(self, val):
+        """Return ``True`` if ``val`` is a valid XBee power level (0 to 4)."""
 
         self.info(f"Power level to be qualified: {val}")
 
@@ -310,6 +360,7 @@ class RFSource(Node):
             return True
 
     def get_fake_power_level(self):
+        """Simulation stand-in for :meth:`get_power_level`: log the stored level."""
         if hasattr(self, "pl"):
             self.info(f"Fake power val: {self.pl}")
  
@@ -320,6 +371,7 @@ class RFSource(Node):
     @alternate_sim_func(get_fake_power_level)
     @non_simulation
     def get_power_level(self):
+        """Read the radio's ``PL`` (power level) setting into ``self.pl``."""
 
         if self.device is None or not self.device.is_open():
             return
@@ -346,6 +398,12 @@ class RFSource(Node):
     @alternate_sim_func(set_fake_power_level)
     @non_simulation
     def set_power_level(self, level) -> bool:
+        """Write ``level`` (0 to 4) to the radio's ``PL`` setting.
+
+        Returns:
+            ``True`` on success, ``False`` on failure, ``None`` if the level is
+            invalid.
+        """
 
         # Check if invalid power level
         if not self.qualify_power_level(level):
@@ -374,6 +432,7 @@ class RFSource(Node):
         
 
 def main(args=None):
+    """Start ROS, create the node, and spin until shutdown."""
 
     if DEBUG: print(__name__)
     

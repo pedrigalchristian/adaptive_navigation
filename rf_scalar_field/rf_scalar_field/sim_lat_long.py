@@ -1,3 +1,9 @@
+"""ROS 2 node that publishes fake GPS fixes for simulation.
+
+Only active in a ``/sim`` namespace: publishes a ``NavSatFix`` near
+(-10, -20) with random jitter at ``freq`` Hz, standing in for the real GPS
+driver.
+"""
 import rclpy
 from rclpy.node import Node
 
@@ -18,6 +24,10 @@ DEBUG: bool = True
 class SimLatLong(Node):
     """  
     Simulates Lat/Long Topic Data and publishes it
+
+    Parameters:
+        freq (float): Publish rate in Hz (default 5.0).
+        pub_topic (str): GPS topic name (default ``message``).
     """
 
     FREQ: str = 'freq'
@@ -74,10 +84,12 @@ class SimLatLong(Node):
 
     @property
     def period(self) -> Numeric:
+        """Timer period in seconds (``1 / freq``)."""
         return 1/self.freq
     
     # Create publish topics
     def create_publish_topics(self) -> None:
+        """Create the NavSatFix publisher."""
 
         # Create publish topic of message
         self.pubsub.create_publisher(
@@ -89,14 +101,17 @@ class SimLatLong(Node):
 
     # Create alias function for common ROS functions
     def get(self, param) -> Any:
+        """Return the current value of ROS parameter ``param``."""
         return self.get_parameter(param).value
     
     # Create alias function for getting logger
     def log(self):
+        """Return this node's logger."""
         return self.get_logger()
 
     
     def send_fake_gps_data(self) -> None:
+        """Publish one random GPS fix."""
 
         # Simple algorithm for fake GPS data
         # TODO: Fix hardcoded values
@@ -119,6 +134,7 @@ class SimLatLong(Node):
         )
 
 def main(args=None):
+    """Start ROS, create the node, and spin until shutdown."""
 
     if DEBUG: print(__name__)
     

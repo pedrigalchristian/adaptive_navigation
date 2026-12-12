@@ -1,3 +1,9 @@
+"""Launch the live contour plotter and the CSV recorder.
+
+Example::
+
+    ros2 launch data_insights launch.py ns:=/sim
+"""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -16,6 +22,7 @@ package_name: str = 'data_insights'
 
 
 def add_nodes_based_on_namespace(context, *args, **kwargs):
+    """Build the node list after launch arguments are resolved."""
     # Resolve all LaunchConfigurations
     ns = LaunchConfiguration('ns').perform(context)
 
@@ -60,6 +67,7 @@ def add_nodes_based_on_namespace(context, *args, **kwargs):
 
 
 def generate_launch_description():
+    """Declare the launch arguments and defer node creation."""
     # Declare arguments
     declare_launch_args = [
         DeclareLaunchArgument('ns', default_value='')

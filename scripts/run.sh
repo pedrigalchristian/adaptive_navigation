@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
+#
+# Menu to enable, start, and follow the logs of one or more services in
+# services/. Run from the repository root after build.sh.
 
 
 # Function to run service
+# Enable and start unit $1, then follow its journal.
 systemd_run(){
 
     sudo systemctl daemon-reload

@@ -1,3 +1,7 @@
+"""Package setup for ``rf_scalar_field``: RF source/receiver nodes and fake GPS.
+
+Built with ``colcon build``; ``entry_points`` defines the ``ros2 run`` executables.
+"""
 from setuptools import find_packages, setup
 import os
 from glob import glob

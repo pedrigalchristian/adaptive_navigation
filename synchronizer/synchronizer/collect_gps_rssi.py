@@ -1,3 +1,25 @@
+"""ROS 2 node that pairs each robot's position with the RSSI it measures.
+
+Subscribes to the robot's ``Pose2D`` (x, y) and the receiver's RSSI (z) and
+publishes them together as an ``adaptive_navigation_interfaces/Contour``
+message at ``freq`` Hz, the input for contour plotting and adaptive
+navigation. It also publishes running statistics:
+
+* ``rssi_freq``: how often RSSI updates arrive (Hz).
+* ``dist_per_rssi``: distance moved per change in RSSI.
+
+Default topic names are the ``ROBOT_ID`` environment variable joined
+directly to the name (no slash), e.g. ``ROBOT_ID=/p1/`` gives
+``/p1/contour``.
+
+Note:
+    RSSI is subscribed as ``Float64``, but ``rf_receiver`` publishes
+    ``Int16``; the types must match for messages to arrive.
+
+Run::
+
+    ROBOT_ID=/p1/ ros2 run synchronizer collect_gps_rssi
+"""
 import rclpy
 from rclpy.node import Node
 
@@ -21,22 +43,28 @@ from adaptive_navigation_utilities.namespace_builder import HardwareNamespace
 
 
 class StringWrapper(str):
+    """``str`` with a :meth:`prepend` helper (currently unused)."""
     def prepend(self, str):
+        """Return a new string with ``str`` placed in front."""
         return self.__class__(str + self)
     
 
 def prepend(str1: str, str2: str):
+    """Return ``str1 + str2``; used with ``partial`` to prefix topic names."""
     return str1+str2
 
 class Data:
+    """A growable list of samples."""
     def __init__(self):
         self.data: List = []
     
     @property
     def size(self):
+        """Number of stored samples."""
         return len(self.data)
     
     def _insert(self, data: Any, ind: int) -> bool:
+        """Overwrite index ``ind``, or append if ``ind`` is past the end."""
         try:
             if ind >= self.size:
                 self.data.append(data)
@@ -48,6 +76,7 @@ class Data:
             return False
     
     def append(self, data: Any) -> bool:
+        """Append ``data``; return ``False`` on error."""
         try:
             self.data.append(data)
             return True
@@ -56,6 +85,11 @@ class Data:
             return False
 
 class ContinuousData(Data):
+    """Numeric samples with summary statistics.
+
+    ``precision`` is the smallest difference seen between two successive
+    samples, a rough measure of the sensor's resolution.
+    """
     def __init__(self):
         super().__init__()
         self._precision: float = inf
@@ -66,25 +100,35 @@ class ContinuousData(Data):
 
     @property
     def max(self):
+        """Largest sample."""
         return np.max(self.data)
 
     @property
     def min(self):
+        """Smallest sample."""
         return np.min(self.data)
 
     @property
     def avg(self):
+        """Mean of the samples."""
         return np.average(self.data)
     
     @property
     def std(self):
+        """Standard deviation of the samples."""
         return np.std(self.data)
     
     @property
     def precision(self):
+        """Smallest gap seen between successive samples."""
         return self._precision
 
     def _update_precision(self) -> bool:
+        """Update ``precision`` from the two most recent samples.
+
+        Returns:
+            ``False`` if there are fewer than two samples.
+        """
 
         # Need at least two measurements
         if len(self.data) >= 2:
@@ -103,6 +147,7 @@ class ContinuousData(Data):
             return False
 
     def append(self, data) -> bool:
+        """Append ``data`` and update ``precision``."""
 
         # Perform append as usual
         if super().append(data):
@@ -114,6 +159,7 @@ class ContinuousData(Data):
                 return False
             
     def _insert(self, data: Any, ind: int) -> bool:
+        """Insert ``data`` at ``ind`` and update ``precision``."""
 
         # Perform insert as usual
         if super()._insert(data, ind):
@@ -126,6 +172,11 @@ class ContinuousData(Data):
 
 
 class MovingAverage(ContinuousData):
+    """Fixed-size circular buffer, so statistics cover the last ``buffer`` samples.
+
+    Args:
+        buffer: Number of samples to keep.
+    """
     def __init__(self, buffer: int = 10):
         super().__init__()
         self._buffer: int = buffer
@@ -133,6 +184,7 @@ class MovingAverage(ContinuousData):
 
     @property
     def buffer(self):
+        """Capacity of the circular buffer."""
         return self._buffer
     
     @buffer.setter
@@ -140,6 +192,13 @@ class MovingAverage(ContinuousData):
         self._buffer: float = buffer
 
     def append(self, data: Any) -> bool:
+        """Write ``data`` into the next slot, overwriting the oldest sample.
+
+        Note:
+            ``self._ind - 1 % self.buffer`` evaluates as
+            ``self._ind - (1 % self.buffer)``, so the previous index is -1
+            (the last element) when ``_ind`` is 0.
+        """
 
         # Update precision indices
         self._p1 = self._ind
@@ -158,6 +217,18 @@ DEBUG: bool = False
 Numeric = Union[int, float]
 
 class SyncPublisher(Node):
+    """Combine pose and RSSI into ``Contour`` messages and track statistics.
+
+    Parameters (defaults are prefixed with ``$ROBOT_ID``):
+        robot_id (str): Default ``$ROBOT_ID``.
+        rssi_sub_topic (str): RSSI input (``rssi``).
+        pose_sub_topic (str): Pose2D input (``pose2D``).
+        gps_sub_topic (str): GPS input (currently unused).
+        contour_sub_topic (str): Contour output (``contour``).
+        dist_per_unit_rssi_pub_topic (str): ``dist_per_rssi``.
+        update_freq_pub_topic (str): ``rssi_freq``.
+        freq (float): Contour publish rate in Hz (default 5.0).
+    """
 
     X_NAME: str = "x"
     Y_NAME: str = "y"
@@ -266,10 +337,12 @@ class SyncPublisher(Node):
 
     @property
     def period(self) -> Numeric:
+        """Contour timer period in seconds."""
         return 1/self.timer_freq
 
     # Subscribes to all topics
     def subscribe_to_topics(self) -> None:
+        """Subscribe to RSSI and Pose2D."""
 
         # # Subscribe to GPS data
         # self.pubsub.create_subscription(
@@ -296,6 +369,7 @@ class SyncPublisher(Node):
 
     # Creates all publisher topics
     def create_publish_topics(self) -> None:
+        """Create the Contour, distance-per-RSSI, and RSSI-rate publishers."""
 
         # Create Contour topic
         self.pubsub.create_publisher(
@@ -319,6 +393,7 @@ class SyncPublisher(Node):
 
     # Publish contour data
     def publish_contour(self) -> None:
+        """Timer callback: publish the latest (x, y, RSSI) as a timestamped Contour."""
 
         # Form contour msg
         contour: Contour = Contour(
@@ -345,10 +420,17 @@ class SyncPublisher(Node):
     
     @staticmethod
     def get_norm2_distance(vec1, vec2) -> np.float64:
+        """Euclidean distance between two points."""
         return np.linalg.norm(vec1 - vec2)
 
 
     def update_dist_per_unit_rssi(self):
+        """When RSSI changes, record and publish the distance moved since the last change.
+
+        Note:
+            ``last_x`` is never updated (``self.last_y = self.x`` is a typo), so
+            the distance is measured from x = 0.
+        """
 
         # If there is a change in RSSI
         if self.z != self.last_z:
@@ -386,26 +468,32 @@ class SyncPublisher(Node):
 
     # Create alias function for getting logger
     def log(self):
+        """Return this node's logger."""
         return self.get_logger()
 
     # Create alias function for common ROS functions
     def get(self, param) -> Any:
+        """Return the current value of ROS parameter ``param``."""
         return self.get_parameter(param).value
 
     def extract_x_y_values(self, msg) -> None:
+        """Pose2D callback: store x and y."""
         self.x = msg.x
         self.y = msg.y
     
     def extract_z_value(self, msg) -> None:
+        """RSSI callback: store the value and update the update-rate statistics."""
         self.z = msg.data
         self.update_rssi_stats(msg)
 
     @staticmethod
     def extract_time(time: Time, digits: int = 3) -> float:
+        """Convert a ROS ``Time`` to seconds, rounded to ``digits`` places."""
         return round(time.sec + time.nanosec * 1e-9, digits)
 
 
     def update_rssi_stats(self, msg):
+        """Compute and publish how often RSSI messages arrive (Hz)."""
 
         current_stamp: float = self.extract_time(self.get_clock().now().to_msg())
         freq = round(1/(current_stamp - self.prev_stamp), 3)
@@ -430,6 +518,7 @@ class SyncPublisher(Node):
 
 
 def main(args=None):
+    """Start ROS, create the node, and spin until shutdown."""
 
     if DEBUG: print(__name__)
     
