@@ -1,3 +1,15 @@
+"""ROS 2 node that publishes the RSSI of packets received from the RF source.
+
+Each time the local XBee receives a message from ``rf_source``, the node
+reads the radio's ``DB`` register (signal strength of the last packet, in
+-dBm) and publishes it as an ``Int16`` on ``rssi``. In a ``/sim`` namespace
+it publishes random RSSI values between -100 and -10 dBm instead.
+
+Run::
+
+    ros2 run rf_scalar_field rf_receiver
+    ros2 launch rf_scalar_field receiver.launch.py ns:=/sim
+"""
 import rclpy
 from rclpy.node import Node
 
@@ -26,6 +38,16 @@ class RFReceiver(Node):
     Creates the RF Receiver node and publish for the RSSI signal.
 
     Implemented using in ROS2 and Digi-Xbee library.
+
+    Parameters:
+        port (str): Serial port of the local XBee (default ``/dev/ttyUSB1``).
+        baud_rate (int): Serial baud rate (default 115200).
+        freq (int): Heartbeat/simulation rate in Hz (default 5).
+        pub_topic (str): RSSI topic name (default ``rssi``).
+
+    Args:
+        func: Optional custom callback for received XBee messages; defaults
+            to :meth:`get_rssi_from_received_msg`.
     """
 
     PORT: str = 'port'
@@ -126,10 +148,12 @@ class RFReceiver(Node):
 
     @property
     def period(self) -> Numeric:
+        """Timer period in seconds (``1 / freq``)."""
         return 1/self.freq
 
     # Create publish topics
     def create_publish_topics(self) -> None:
+        """Create the RSSI (Int16) publisher."""
 
         # Create publish topic of message
         self.pubsub.create_publisher(
@@ -140,20 +164,29 @@ class RFReceiver(Node):
 
     # Crete alias function for common ROS functions
     def get(self, param) -> Any:
+        """Return the current value of ROS parameter ``param``."""
         return self.get_parameter(param).value
     
     def log(self):
+        """Return this node's logger."""
         return self.get_logger()
 
     # Create XBee device
     def xbee_init(self) -> XBeeDevice:
+        """Create (but do not open) the local XBee device."""
         return XBeeDevice(self.port, self.baud_rate)
     
     # Add callback
     def add_data_received_callback(self, func: Callable) -> None:
+        """Register ``func`` to run for every message the XBee receives."""
         self.device.add_data_received_callback(func)
     
     def update_rssi(self) -> Optional[int]:
+        """Read the last packet's RSSI from the ``DB`` register.
+
+        Returns:
+            RSSI in dBm (negative), or ``None`` if the read failed.
+        """
         rssi_bytes: bytes = self.device.get_parameter("DB")
         if rssi_bytes:
             return - int.from_bytes(rssi_bytes)
@@ -161,6 +194,7 @@ class RFReceiver(Node):
             return None
     
     def get_rssi_from_received_msg(self, message) -> None:
+        """XBee receive callback: record the message details and publish its RSSI."""
 
         # Extract data from received message
         self.msg = message.data.decode()
@@ -195,6 +229,7 @@ class RFReceiver(Node):
 
             
     def get_fake_rssi_from_received_msg(self) -> None:
+        """Simulation timer callback: publish a random RSSI."""
 
         # Update fake rssi
         self.rssi = randrange(
@@ -213,11 +248,13 @@ class RFReceiver(Node):
 
 
     def wait(self) -> None:
+        """Heartbeat timer: keep the device open and log a debug tick."""
         if not self.device.is_open():
             self.device.open()
         self.debug(f"Heartbeat at {time()}")
     
     def poll_device(self) -> None:
+        """Read the RSSI on demand (not used by default)."""
         if not self.device.is_open():
             self.device.open()
         try:
@@ -228,6 +265,7 @@ class RFReceiver(Node):
 
             
 def main(args=None):
+    """Start ROS, create the node, and spin until Ctrl+C."""
 
     if DEBUG: print(__name__)
     

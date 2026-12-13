@@ -1,3 +1,7 @@
+"""Package setup for ``data_insights``: live plotting and CSV logging nodes.
+
+Built with ``colcon build``; ``entry_points`` defines the ``ros2 run`` executables.
+"""
 import os
 from glob import glob
 from setuptools import find_packages, setup

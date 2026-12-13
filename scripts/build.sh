@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+#
+# Install the systemd services: copy exec/ launchers to /opt, render
+# services/*.service into /etc/systemd/system (substituting $HOME and $USER),
+# run `colcon build` in ~/ros2_ws, then optionally run stop.sh and run.sh.
+# Linux only; run from the repository root.
 
 # Help bar
 HELP=$(

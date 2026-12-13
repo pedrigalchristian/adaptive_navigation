@@ -1,3 +1,9 @@
+"""Launch only the RF receiver (plus fake GPS in simulation).
+
+Use on a robot or laptop that measures RSSI, for example::
+
+    ros2 launch rf_scalar_field receiver.launch.py ns:=/sim
+"""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -13,6 +19,7 @@ hns: HardwareNamespace = HardwareNamespace()
 
 
 def add_nodes_based_on_namespace(context, *args, **kwargs):
+    """Build the node list after launch arguments are resolved."""
     # Resolve all LaunchConfigurations
     port1 = LaunchConfiguration('port1').perform(context)
     freq1 = LaunchConfiguration('freq1').perform(context)
@@ -62,6 +69,7 @@ def add_nodes_based_on_namespace(context, *args, **kwargs):
 
 
 def generate_launch_description():
+    """Declare the launch arguments and defer node creation."""
     # Declare arguments
     declare_launch_args = [
         DeclareLaunchArgument('port1', default_value='/dev/ttyUSB2'),

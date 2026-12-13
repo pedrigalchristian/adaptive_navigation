@@ -1,3 +1,5 @@
+# systemd unit that starts the RF source in the /sim namespace at boot and restarts it on
+# failure. Installed by scripts/build.sh, which fills in $USER and $HOME.
 [Unit]
 Description=RF Source on ROS2 Using Sim
 After=network.target

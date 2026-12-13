@@ -1,3 +1,7 @@
+"""Package setup for ``synchronizer``: node that pairs pose with RSSI.
+
+Built with ``colcon build``; ``entry_points`` defines the ``ros2 run`` executables.
+"""
 from setuptools import find_packages, setup
 
 package_name = 'synchronizer'
